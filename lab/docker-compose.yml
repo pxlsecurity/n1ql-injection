@@ -1,0 +1,19 @@
+# Local lab for n1qli: Couchbase Community plus a shop API that is vulnerable on purpose.
+# Only the API is reachable, and only from this machine: http://127.0.0.1:8082
+name: n1qli-lab
+services:
+  couchbase:
+    image: couchbase:community-7.6.2
+    entrypoint: ["/bin/bash", "/lab/init-couchbase.sh"]
+    volumes:
+      - ./init-couchbase.sh:/lab/init-couchbase.sh:ro
+    mem_limit: 1800m
+  app:
+    image: python:3.12-alpine
+    command: ["python", "/lab/app.py"]
+    volumes:
+      - ./app.py:/lab/app.py:ro
+    ports:
+      - "127.0.0.1:8082:8082"
+    depends_on:
+      - couchbase

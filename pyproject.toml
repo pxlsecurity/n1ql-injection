@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "n1qli"
+version = "1.0.0"
+description = "Detect and prove N1QL (SQL++) injection in applications backed by Couchbase"
+readme = "README.md"
+requires-python = ">=3.8"
+license = {text = "MIT"}
+authors = [{name = "PXLSec", email = "hello@pxlsec.com"}]
+keywords = ["security", "penetration-testing", "couchbase", "n1ql", "sqlpp", "injection", "nosql"]
+
+[project.urls]
+Homepage = "https://pxlsec.com/"
+
+[project.scripts]
+n1qli = "n1qli.cli:main"
+
+[tool.setuptools]
+packages = ["n1qli"]
