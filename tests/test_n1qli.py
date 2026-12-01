@@ -26,6 +26,9 @@ def run(argv, session=None):
     extra = ["--session", session] if session else ["--session", SESSION + ".unused"]
     if argv[0] == "detect" and not session:
         extra.append("--no-save")
+    if argv[0] == "extract" and not session and "--fast" not in argv:
+        extra.append("--blind")                      # these tests are about reading character by character
+    argv = [a for a in argv if a != "--fast"]
     with redirect_stdout(out), redirect_stderr(err):
         code = cli.main(argv[:1] + extra + argv[1:])
     return code, out.getvalue(), err.getvalue()
@@ -92,6 +95,29 @@ class Offline(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("run 'detect' first", err)
 
+    def test_fast_reading_when_the_page_shows_results(self):
+        session = os.path.join(tempfile.mkdtemp(), "s.json")
+        code, _, err = run(["detect", "-u", self.base + "/products?category=INJECT", "--value", "laptops", "--rate", "0"],
+                           session)
+        self.assertIn("fast: the page shows query results", err)
+        self.assertEqual(json.load(open(session))["reflect"]["field"], "name")
+        expression = '(SELECT RAW d FROM `shop` d USE KEYS "k1")[0]'
+        code, out, err = run(["extract", "--expr", expression, "--rate", "0"], session)
+        self.assertEqual((code, json.loads(out)), (0, fake_app.VALUES[expression]))
+        self.assertIn("done: 1 request (fast reading)", err)
+        code, out, err = run(["extract", "--expr", expression, "--rate", "0", "--blind"], session)       # same answer, slow way
+        self.assertEqual(json.loads(out), fake_app.VALUES[expression])
+        self.assertNotIn("fast reading", err)
+        code, _, err = run(["extract", "--expr", "MISSING", "--rate", "0"], session)
+        self.assertEqual(code, 2)
+        self.assertIn("returned nothing", err)
+
+    def test_no_fast_reading_on_a_yes_no_page(self):
+        session = os.path.join(tempfile.mkdtemp(), "s.json")
+        code, _, err = run(["detect", "-u", self.base + "/product?id=INJECT", "--value", "3", "--rate", "0"], session)
+        self.assertIn("one character at a time", err)
+        self.assertIsNone(json.load(open(session))["reflect"])
+
     def test_ask_and_rejected_expression(self):
         base = ["-u", self.base + "/product?id=INJECT", "--value", "3", "--rate", "0"]
         self.assertEqual(run(["ask", "5=5"] + base)[1].strip(), "true")
@@ -152,6 +178,9 @@ class LiveLab(unittest.TestCase):
 
     def test_reads_real_data(self):
         base = ["-u", self.base + "/products?category=INJECT", "--value", "laptops", "--rate", "0", "--threads", "8"]
+        fast = run(["extract", "keys", "--keyspace", "shop", "--fast"] + base)
+        self.assertIn("done: 1 request (fast reading)", fast[2])
+        self.assertEqual(json.loads(fast[1]), json.loads(run(["extract", "keys", "--keyspace", "shop"] + base)[1]))
         self.assertEqual(json.loads(run(["extract", "buckets"] + base)[1]), ["shop"])
         self.assertEqual(json.loads(run(["extract", "count", "--keyspace", "shop"] + base)[1]), 7)
         self.assertIn("default:shop", json.loads(run(["extract", "keyspaces"] + base)[1]))

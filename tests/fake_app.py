@@ -56,6 +56,19 @@ class Handler(BaseHTTPRequestHandler):
         # style "string": WHERE category = '<value>'  (blind: errors look like any failure)
         # style "number": WHERE id = <value>          (true -> 200, false -> 404)
         pattern = r"^laptops' AND \((.*)\) AND '1'='1$" if style == "string" else r"^3 AND \((.*)\)$"
+        union = re.match(r"^laptops' AND 1=2 UNION SELECT \"n1q\"\|\|\"S\"\|\|IFMISSINGORNULL\(BASE64\((.+)\),\"\"\)"
+                         r"\|\|\"n1q\"\|\|\"E\" AS `(\w+)` -- $", value, re.S) if style == "string" else None
+        if union:                                   # a row added with UNION: shown only through the field "name"
+            expression, field = union.groups()
+            if expression == '"ok"':
+                encoded = base64.b64encode(b'"ok"').decode()
+            elif expression in VALUES:
+                encoded = b64(expression)
+            elif expression == "MISSING":
+                encoded = ""
+            else:
+                return self.reply(500, {"error": "something went wrong"})
+            return self.reply(200, {"products": [{"name": "n1qS" + encoded + "n1qE"}] if field == "name" else [{}]})
         m = re.match(pattern, value, re.S)
         if m:
             verdict = evaluate(m.group(1))

@@ -14,8 +14,11 @@ documents in place of tables.
 3. **Reads data** through it (`extract`): versions, buckets and collections, indexes, the database user, document
    keys and whole documents, or the value of any N1QL expression you give.
 
-It works when the application shows nothing but "found" versus "not found" (blind injection). No dependencies:
-Python 3.8 or newer, standard library only.
+It chooses the quickest way by itself. When the page shows query results, it adds a row of its own and reads a whole
+value in **one request**. When the page shows nothing but "found" versus "not found" (blind injection), it reads the
+value one character at a time through yes/no questions. No dependencies: Python 3.8 or newer, standard library only.
+
+![A terminal session: detect confirms the injection, then two extract commands read the document keys and a document in one request each](docs/terminal.png)
 
 > Use it only on systems you own or are authorised in writing to test. The tool only reads. Reading data is still
 > access to data: agree the limits with the system owner first.
@@ -44,25 +47,30 @@ RESULT: N1QL injection confirmed.
   context:  single-quoted string
   signal:   page content (90 bytes when true, 16 bytes when false)
   template: {v}' AND ({c}) AND '1'='1
+  reading:  fast: the page shows query results, so a whole value is read in one request (through the field 'name')
+  saved:    .n1qli-session.json (the request, including its headers: keep it private)
+  next:     n1qli extract version      (no other options needed)
 ```
 
 `detect` saves the request and the working context in `.n1qli-session.json`, so the next commands need no options:
 
 ```
 $ python3 -m n1qli extract version
+done: 1 request (fast reading)
 {
   "n1ql": "7.6.2-N1QL",
   "server": "7.6.2-3721-community"
 }
 
 $ python3 -m n1qli extract keys --keyspace shop
+done: 1 request (fast reading)
 [
   "apikey::payments",
   "product::1",
   ...
 
 $ python3 -m n1qli extract doc --keyspace shop --key apikey::payments
-  104 characters to read: about 624 requests, about 2 minutes at 5 requests per second (raise --rate to go faster)
+done: 1 request (fast reading)
 {
   "note": "Тестов ключ ✓",
   "service": "payments",
@@ -71,11 +79,16 @@ $ python3 -m n1qli extract doc --keyspace shop --key apikey::payments
 }
 ```
 
+Add `--blind` to any `extract` to see the slow way on the same data: the document above then takes about 620
+requests.
+
 The lab's shop API signs in to Couchbase as a restricted user (`shopapp`, access to one bucket only), as a real
 application should. Try `extract whoami`, and `extract users` to see a refusal reported cleanly.
 
 The lab has two more injection points: a number (`/product?id=INJECT`, `--value 3`) and a JSON sign-in body
-(`-u http://127.0.0.1:8082/login -d '{"username":"INJECT","password":"x"}' --value maria`).
+(`-u http://127.0.0.1:8082/login -d '{"username":"INJECT","password":"x"}' --value maria`). The sign-in page shows
+the user name under another label, so fast reading is not found automatically there: it reads the slow way, or the
+fast way if you add `--reflect-field username`.
 
 Stop and remove the lab: `docker compose -f lab/docker-compose.yml down -v`.
 
@@ -136,6 +149,8 @@ A keyspace is a bucket (`shop`) or a full path (`shop.inventory.products`).
 |---|---|
 | `--rate N` | Requests per second. Default 5. `0` removes the limit. |
 | `--threads N` | Parallel requests for `extract`. Default 1. The rate limit still applies. |
+| `--blind` | Never use fast reading; always read one character at a time. Use it when UNION is filtered or when you want fewer unusual statements in the database log. |
+| `--reflect-field NAME` | A result field the page displays, to try for fast reading when it is not found automatically. Repeatable. |
 | `--template T` | Your own way to attach a condition: `{v}` is the value, `{c}` the condition, for example `"{v}' OR ({c}) OR 'a'='b"`. Skips automatic detection. |
 | `--true-regex`, `--false-regex` | A pattern that appears only when the condition is true (or only when false), for pages where automatic comparison is not enough. |
 | `--quote` | Quote character used inside conditions, if the application filters one of them. |
@@ -148,11 +163,17 @@ A keyspace is a bucket (`shop`) or a full path (`shop.inventory.products`).
 - **Detection.** The tool sends the value with a true condition and with a false one (`1=1`, `1=2`) in each
   context, twice, and checks that the answers differ in a stable way: by status code or by content. A value that is
   only echoed back does not pass. It then asks questions only N1QL answers this way, such as `1 IS NOT MISSING`.
-- **Reading.** A value is wrapped as `BASE64(<expression>)`. Couchbase encodes the JSON form of any value, so the
-  result is plain ASCII whatever the data is (documents, arrays, non-Latin text), and no quotes need escaping. The
-  length is found first, then each character by binary search: about six requests per character.
-- **Read-only.** The tool only adds a condition to the statement the application already runs. It never sends
-  `INSERT`, `UPDATE`, `DELETE` or index statements.
+- **Fast reading.** N1QL returns JSON objects and the application picks fields from them by name. The tool takes
+  candidate field names from the JSON the page normally returns and adds `UNION SELECT <value> AS <field>` in the
+  detected context. If the row comes back on the page, every later value needs one request. The marker around the
+  value is assembled by the database from pieces, so an echo of the request itself cannot be mistaken for a result.
+- **Slow reading.** Without such a page, a value is read through true/false answers: the length first, then each
+  character by binary search, about six requests per character.
+- **Any data.** In both modes the value is wrapped as `BASE64(<expression>)`. Couchbase encodes the JSON form of any
+  value, so the result is plain ASCII whatever the data is (documents, arrays, non-Latin text) and no quotes need
+  escaping.
+- **Read-only.** The tool only adds a condition, or a UNION with a SELECT, to the statement the application already
+  runs. It never sends `INSERT`, `UPDATE`, `DELETE` or index statements.
 
 ## Limits
 
@@ -161,9 +182,11 @@ A keyspace is a bucket (`shop`) or a full path (`shop.inventory.products`).
   one bucket can still read every document in it, the catalogue of that bucket and its own name, but not other
   buckets or the user list. When something is not allowed, `extract` says that the answer matched neither true nor
   false.
-- Reading costs about six requests per character. `extract` prints an estimate before it starts; a typical document
-  takes one to three minutes at the default five requests per second. Raise `--rate` and `--threads` when the
-  system owner agrees.
+- Slow reading costs about six requests per character. `extract` prints an estimate before it starts; a typical
+  document takes one to three minutes at the default five requests per second. Raise `--rate` and `--threads` when
+  the system owner agrees. Fast reading has no such cost.
+- Fast reading needs a page that shows a field of the query result under its own name, and a statement that accepts
+  a UNION at the injection point. When either is missing, the tool reads the slow way without being told.
 - Lists must come back in a fixed order. The built-in commands sort them; in `--expr`, add `ORDER BY`.
 - A web application firewall may block payloads. `--template`, `--quote` and `--raw` give you room to adapt.
 
