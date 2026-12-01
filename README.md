@@ -79,7 +79,7 @@ done: 1 request (fast reading)
 }
 ```
 
-Add `--blind` to any `extract` to see the slow way on the same data: the document above then takes about 620
+Add `--blind` to any `extract` to see the slow way on the same data: the document above then takes about 850
 requests.
 
 The lab's shop API signs in to Couchbase as a restricted user (`shopapp`, access to one bucket only), as a real
