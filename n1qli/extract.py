@@ -86,7 +86,7 @@ def presets(quote):
         "keyspaces": ("Buckets and collections visible to the database user",
                       lambda a: f"(SELECT RAW k.`path` FROM system:all_keyspaces k WHERE k.`path` NOT LIKE {q}system:%{q} "
                                 "ORDER BY k.`path`)"),
-        "buckets": ("Bucket names (works on servers older than 7.0)", lambda a: "(SELECT RAW k.name FROM system:keyspaces k ORDER BY k.name)"),
+        "buckets": ("Bucket names", lambda a: "(SELECT RAW k.name FROM system:keyspaces k ORDER BY k.name)"),
         "indexes": ("Index names and the keyspace of each",
                     lambda a: "(SELECT i.name, i.keyspace_id FROM system:indexes i ORDER BY i.keyspace_id, i.name)"),
         "whoami": ("Database user of the application", lambda a: "CURRENT_USERS()"),
