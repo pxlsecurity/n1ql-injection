@@ -1,7 +1,5 @@
 # n1ql-injection (`n1qli`)
 
-[![tests](https://github.com/pxlsecurity/n1ql-injection/actions/workflows/tests.yml/badge.svg)](https://github.com/pxlsecurity/n1ql-injection/actions/workflows/tests.yml)
-
 Detect and prove N1QL injection in applications that use Couchbase.
 
 N1QL (also called SQL++) is the query language of Couchbase. When an application builds a N1QL statement by joining
