@@ -10,7 +10,7 @@ until curl -s -o /dev/null http://127.0.0.1:8091/ui/index.html; do sleep 2; done
 if ! $CLI server-list -c 127.0.0.1 -u $U -p $P >/dev/null 2>&1; then
   $CLI cluster-init -c 127.0.0.1 --cluster-username $U --cluster-password $P --services data,index,query \
        --cluster-ramsize 512 --cluster-index-ramsize 256 --index-storage-setting default
-  $CLI bucket-create -c 127.0.0.1 -u $U -p $P --bucket shop --bucket-type couchbase --bucket-ramsize 128 --wait
+  $CLI bucket-create -c 127.0.0.1 -u $U -p $P --bucket shop --bucket-type couchbase --bucket-ramsize 128 --bucket-replica 0 --storage-backend couchstore --wait
   # The shop API signs in as "shopapp", which may only use the shop bucket (it is not an administrator).
   $CLI user-manage -c 127.0.0.1 -u $U -p $P --set --rbac-username shopapp --rbac-password lab-app-password \
        --roles 'bucket_full_access[shop]' --auth-domain local

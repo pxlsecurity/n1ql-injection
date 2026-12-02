@@ -188,7 +188,7 @@ class LiveLab(unittest.TestCase):
         self.assertEqual((doc["value"], doc["note"]), ("lab_sk_7f3a9c21d4e8", "Тестов ключ ✓"))
         users = json.loads(run(["extract", "docs", "--keyspace", "shop", "--where", "d.type = 'user'"] + base)[1])
         self.assertEqual(sorted(u["username"] for u in users), ["ivo", "maria"])
-        self.assertTrue(json.loads(run(["extract", "version"] + base)[1])["server"].startswith("7."))
+        self.assertRegex(json.loads(run(["extract", "version"] + base)[1])["server"], r"^\d+\.\d+\.\d+")
 
 
 if __name__ == "__main__":

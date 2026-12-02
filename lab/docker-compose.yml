@@ -3,7 +3,7 @@
 name: n1qli-lab
 services:
   couchbase:
-    image: couchbase:community-7.6.2
+    image: couchbase:${COUCHBASE_TAG:-community-7.6.2}
     entrypoint: ["/bin/bash", "/lab/init-couchbase.sh"]
     volumes:
       - ./init-couchbase.sh:/lab/init-couchbase.sh:ro

@@ -179,7 +179,8 @@ A keyspace is a bucket (`shop`) or a full path (`shop.inventory.products`).
 
 ## Limits
 
-- Tested against Couchbase Server Community 7.6. Older servers and Couchbase Capella have not been tried.
+- Tested against Couchbase Server Community 7.1.1, 7.6.2 and 8.0.2 (`COUCHBASE_TAG=community docker compose ...`
+  starts the lab on another version). Servers older than 7.1 and Couchbase Capella have not been tried.
 - It needs a visible difference between "condition true" and "condition false". Time-based reading is not included.
 - What you can read depends on the permissions of the application's database user. In the lab, a user limited to
   one bucket can still read every document in it, the catalogue of that bucket and its own name, but not other
