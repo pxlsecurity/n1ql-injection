@@ -23,11 +23,24 @@ def error_probe(target, client):
     return baseline, notes
 
 
-def confirm_n1ql(oracle):
-    try:
-        return all(oracle.ask(c) for c in N1QL_TRUE) and not any(oracle.ask(c) for c in N1QL_FALSE)
-    except OracleError:
-        return False
+def n1ql_checks(oracle):
+    """Run every check on its own. A check that cannot run (a filter rejects a character it needs) is recorded as
+    such, not as a wrong answer (report, 19 Dec 2026)."""
+    passed, wrong, unknown = [], [], []
+    for condition, expected in [(c, True) for c in N1QL_TRUE] + [(c, False) for c in N1QL_FALSE]:
+        try:
+            answer = oracle.ask(condition)
+        except OracleError:
+            unknown.append(condition)
+            continue
+        (passed if answer == expected else wrong).append(condition)
+    return passed, wrong, unknown
+
+
+def confirm_n1ql(oracle, checks=None):
+    """N1QL when no check answers the other way, and at least one N1QL-only true and one false answered as N1QL."""
+    passed, wrong, unknown = checks or n1ql_checks(oracle)
+    return not wrong and any(c in N1QL_TRUE for c in passed) and any(c in N1QL_FALSE for c in passed)
 
 
 def find(target, client, template=None, quote=None, true_regex=None, false_regex=None, log=None, first_only=True):
@@ -45,9 +58,13 @@ def find(target, client, template=None, quote=None, true_regex=None, false_regex
         if not works:
             log(f"  {label}: true and false conditions look the same")
             continue
-        is_n1ql = confirm_n1ql(oracle)
+        checks = n1ql_checks(oracle)
+        is_n1ql = confirm_n1ql(oracle, checks)
+        _, wrong, unknown = checks
         log(f"  {label}: conditions are evaluated" + (", and the engine speaks N1QL" if is_n1ql else
-                                                       ", but the N1QL-only checks failed"))
+                                                       ", but the N1QL-only checks failed")
+            + (f" (answered otherwise: {'; '.join(wrong)})" if wrong else "")
+            + (f" (could not run, probably filtered: {'; '.join(unknown)})" if unknown else ""))
         results.append({"context": label, "template": tpl, "quote": oracle.quote, "n1ql": is_n1ql,
                         "signal": oracle.describe(), "oracle": oracle})
         if is_n1ql and first_only:

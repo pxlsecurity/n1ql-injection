@@ -193,3 +193,38 @@ class LiveLab(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+from n1qli import detect  # noqa: E402
+
+
+class ConfirmWithFilteredChecks(unittest.TestCase):
+    """One check that cannot run must not turn a N1QL injection into "another database" (report, 19 Dec 2026)."""
+
+    class Oracle:
+        def __init__(self, n1ql=True, blocked="{}"):
+            self.n1ql, self.blocked = n1ql, blocked
+
+        def ask(self, condition):
+            from n1qli.oracle import OracleError
+            if any(ch in condition for ch in self.blocked):
+                raise OracleError("filtered")
+            if not self.n1ql:
+                raise OracleError("syntax error")      # a SQL database does not know MISSING or ARRAY_LENGTH
+            return condition in detect.N1QL_TRUE
+
+    def test_braces_filtered_still_confirms(self):
+        oracle = self.Oracle()
+        passed, wrong, unknown = detect.n1ql_checks(oracle)
+        self.assertEqual(wrong, [])
+        self.assertEqual(sorted(unknown), sorted(c for c in detect.N1QL_TRUE + detect.N1QL_FALSE if "{" in c))
+        self.assertTrue(detect.confirm_n1ql(oracle))
+
+    def test_other_database_is_not_confirmed(self):
+        self.assertFalse(detect.confirm_n1ql(self.Oracle(n1ql=False, blocked="")))
+
+    def test_wrong_answer_is_not_confirmed(self):
+        class Lying(self.Oracle):
+            def ask(self, condition):
+                return True
+        self.assertFalse(detect.confirm_n1ql(Lying()))
